@@ -1,16 +1,16 @@
 import copy
-import json
 import queue
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Callable, Optional
+from typing import Any
 
 from . import __version__
 from .app import ChatPlaysApp
 from .commands import CommandRegistry
 from .config import DEFAULT_CONFIG, ConfigError, load_config, read_config, save_config
+from .profiles import ProfileError
 from .target import TargetResolver, WindowInfo, list_open_windows, normalize_path
 
 _ACTION_TYPES = ("key", "mouse_button", "mouse_move")
@@ -102,7 +102,7 @@ class ToolTip:
     def __init__(self, widget: tk.Widget, text: str):
         self.widget = widget
         self.text = text
-        self.tooltip: Optional[tk.Toplevel] = None
+        self.tooltip: tk.Toplevel | None = None
         widget.bind("<Enter>", self._show)
         widget.bind("<Leave>", self._hide)
 
@@ -514,7 +514,14 @@ class ChatPlaysUI:
         ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
 
         # Import profiles module
-        from .profiles import BUILTIN_PROFILES, load_profiles, load_user_profiles, profile_from_config, profile_path, save_profiles
+        from .profiles import (
+            BUILTIN_PROFILES,
+            load_profiles,
+            load_user_profiles,
+            profile_from_config,
+            profile_path,
+            save_profiles,
+        )
         self._profile_modules = {
             "BUILTIN_PROFILES": BUILTIN_PROFILES,
             "load_profiles": load_profiles,
@@ -532,7 +539,7 @@ class ChatPlaysUI:
         try:
             self.user_profiles = self._profile_modules["load_user_profiles"](path)
             self.profiles = self._profile_modules["load_profiles"](path)
-        except (OSError, Exception) as exc:
+        except OSError as exc:
             self.user_profiles = {}
             self.profiles = copy.deepcopy(self._profile_modules["BUILTIN_PROFILES"])
             messagebox.showwarning(
@@ -616,7 +623,7 @@ class ChatPlaysUI:
             self.user_profiles[name] = self._profile_modules["profile_from_config"](config)
             self._profile_modules["save_profiles"](self._profile_modules["profile_path"](self.config_path), self.user_profiles)
             self.profiles = self._profile_modules["load_profiles"](self._profile_modules["profile_path"](self.config_path))
-        except (OSError, TypeError, ValueError, Exception) as exc:
+        except (OSError, TypeError, ValueError, ProfileError) as exc:
             messagebox.showerror("Não foi possível salvar o perfil", str(exc))
             return
         self._refresh_profile_table(selected=name)
@@ -639,7 +646,7 @@ class ChatPlaysUI:
             self.user_profiles.pop(name, None)
             self._profile_modules["save_profiles"](self._profile_modules["profile_path"](self.config_path), self.user_profiles)
             self.profiles = self._profile_modules["load_profiles"](self._profile_modules["profile_path"](self.config_path))
-        except (OSError, Exception) as exc:
+        except OSError as exc:
             messagebox.showerror("Não foi possível excluir o perfil", str(exc))
             return
         self.profile_name_var.set("")
